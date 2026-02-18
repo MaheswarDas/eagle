@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Mobile Systems Intelligence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --dark: #050505; }
+        body { font-family: 'Outfit', sans-serif; background: var(--dark); color: #fff; overflow-x: hidden; scroll-behavior: smooth; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 3px; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        /* Gesture Cursor */
+        #v-cursor {
+            position: fixed; width: 30px; height: 30px; border: 2px solid var(--gold);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none; transition: all 0.1s;
+        }
+        #v-cursor.pinched { width: 15px; height: 15px; background: var(--gold); }
+
+        /* Modern Step Cards */
+        .step-card {
+            background: rgba(255, 255, 255, 0.02);
+            border-left: 2px solid rgba(212, 175, 55, 0.2);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .step-card:hover, .g-hover {
+            border-left-color: var(--gold);
+            background: rgba(212, 175, 55, 0.08);
+            transform: translateX(15px);
+        }
+
+        .glass { backdrop-filter: blur(20px); background: rgba(0,0,0,0.6); border-bottom: 1px solid rgba(255,255,255,0.05); }
+        
+        #cam-preview {
+            position: fixed; top: 20px; right: 20px; width: 120px; height: 90px;
+            border: 1px solid var(--gold); border-radius: 12px; transform: scaleX(-1);
+            opacity: 0.4; overflow: hidden; pointer-events: none;
+        }
+
+        .gradient-text {
+            background: linear-gradient(to right, #D4AF37, #FFFFFF);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body class="pt-32 pb-20">
+
+    <div id="v-cursor"></div>
+    <div id="cam-preview"><video id="webcam" class="w-full h-full object-cover" playsinline></video></div>
+
+    <nav class="fixed top-0 w-full z-50 p-6 glass flex justify-between items-center">
+        <a href="index.html" class="node heading text-gold text-[10px] flex items-center gap-3">
+            <i class="fas fa-chevron-left"></i> RETURN_TO_SYSTEM_ROOT
+        </a>
+        <div class="cli-font text-[10px] text-gray-500 tracking-[4px]">SERVICE // MOBILE_CORE</div>
+    </nav>
+
+    <main class="container mx-auto px-6 max-w-5xl">
+        <header class="mb-24">
+            <div class="cli-font text-gold text-xs mb-4 opacity-60">> EXEC_SERVICE: MOBILE_SYSTEMS</div>
+            <h1 class="heading text-5xl md:text-7xl font-bold mb-8 leading-none">
+                Fluid <br><span class="gradient-text italic">Architecture.</span>
+            </h1>
+            <p class="text-gray-400 text-xl max-w-3xl font-light leading-relaxed">
+                We develop high-performance mobile applications that bridge the gap between human intent and machine execution. Using **Flutter** and **Native Swift/Kotlin**, we ensure 60FPS fluidity across every platform.
+            </p>
+        </header>
+
+        <div class="mb-24 flex justify-center">
+             
+        </div>
+
+        <div class="space-y-6">
+            <h2 class="heading text-gold text-sm tracking-widest mb-12">THE_DEVELOPMENT_LIFECYCLE</h2>
+
+            <div class="node step-card p-10 rounded-r-3xl">
+                <div class="flex items-start gap-8">
+                    <span class="cli-font text-gold text-2xl font-bold">01</span>
+                    <div>
+                        <h3 class="heading text-lg mb-3">Platform Strategy</h3>
+                        <p class="text-gray-500 font-light leading-relaxed">
+                            We analyze your target demographic to determine the optimal stack. Whether it's a cross-platform **Flutter** build or a high-performance **Native** application, we align the architecture with your business goals.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="node step-card p-10 rounded-r-3xl">
+                <div class="flex items-start gap-8">
+                    <span class="cli-font text-gold text-2xl font-bold">02</span>
+                    <div>
+                        <h3 class="heading text-lg mb-3">Haptic-First UI/UX</h3>
+                        <p class="text-gray-500 font-light leading-relaxed">
+                            Mobile is personal. We design interfaces that prioritize thumb-reach zones, haptic feedback integration, and cinematic transitions that make the app feel alive in the user's hand.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="node step-card p-10 rounded-r-3xl">
+                <div class="flex items-start gap-8">
+                    <span class="cli-font text-gold text-2xl font-bold">03</span>
+                    <div>
+                        <h3 class="heading text-lg mb-3">Neural Offline Logic</h3>
+                        <p class="text-gray-500 font-light leading-relaxed">
+                            Our mobile systems are built to be robust. We implement advanced local caching and background synchronization protocols so your application remains functional even in low-connectivity environments.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="node step-card p-10 rounded-r-3xl">
+                <div class="flex items-start gap-8">
+                    <span class="cli-font text-gold text-2xl font-bold">04</span>
+                    <div>
+                        <h3 class="heading text-lg mb-3">CI/CD & Deployment</h3>
+                        <p class="text-gray-500 font-light leading-relaxed">
+                            Automated testing pipelines verify every pixel and function. We handle the entire App Store and Play Store submission process, ensuring a smooth transition from development to global availability.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-32 p-16 rounded-[40px] border border-gold/10 bg-zinc-900/50 text-center relative overflow-hidden">
+            <div class="absolute inset-0 opacity-10 pointer-events-none" style="background-image: radial-gradient(var(--gold) 1px, transparent 1px); background-size: 30px 30px;"></div>
+            <h4 class="heading text-2xl mb-6 tracking-tighter">Initiate Your Mobile Project</h4>
+            <a href="ecosystem.html" class="node inline-block bg-gold text-black px-12 py-5 heading text-[11px] font-bold tracking-widest shadow-2xl shadow-gold/20 hover:scale-105 transition-transform">
+                CONNECT_TO_TERMINAL
+            </a>
+        </div>
+    </main>
+
+    <script>
+        // --- HAND TRACKING SYSTEM ---
+        const videoElement = document.getElementById('webcam');
+        const cursor = document.getElementById('v-cursor');
+        let isPinching = false, lastY = 0;
+
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                const x = (1 - lm[8].x) * window.innerWidth;
+                const y = lm[8].y * window.innerHeight;
+
+                cursor.style.display = 'block';
+                cursor.style.left = x + 'px'; cursor.style.top = y + 'px';
+
+                const dist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y);
+                if (dist < 0.05) {
+                    if (!isPinching) {
+                        isPinching = true;
+                        cursor.classList.add('pinched');
+                        const el = document.elementFromPoint(x, y);
+                        const node = el ? el.closest('.node') : null;
+                        if (node) node.click();
+                    } else {
+                        const deltaY = (lm[8].y - lastY) * window.innerHeight * 2.5;
+                        window.scrollBy(0, deltaY);
+                    }
+                } else {
+                    isPinching = false;
+                    cursor.classList.remove('pinched');
+                }
+                lastY = lm[8].y;
+                
+                document.querySelectorAll('.node').forEach(el => {
+                    const r = el.getBoundingClientRect();
+                    if (x > r.left && x < r.right && y > r.top && y < r.bottom) el.classList.add('g-hover');
+                    else el.classList.remove('g-hover');
+                });
+            } else { cursor.style.display = 'none'; }
+        });
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+    </script>
+</body>
+</html>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Ecosystem Interface</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --dark: #050505; }
+        body { font-family: 'Outfit', sans-serif; background: var(--dark); color: #fff; overflow: hidden; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 2px; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        /* Gesture Cursor Styles */
+        #v-cursor {
+            position: fixed; width: 30px; height: 30px; border: 2px solid var(--gold);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none; transition: width 0.1s;
+        }
+        #v-cursor.pinched { width: 15px; height: 15px; background: var(--gold); }
+
+        /* Keyboard Styling */
+        .key {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(212, 175, 55, 0.2);
+            transition: all 0.2s;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 8px; font-weight: bold; font-size: 14px;
+        }
+        .g-hover { background: var(--gold) !important; color: black !important; transform: scale(1.1); }
+        
+        #cam-preview {
+            position: fixed; top: 20px; right: 20px; width: 120px; height: 90px;
+            border: 1px solid var(--gold); border-radius: 8px; transform: scaleX(-1);
+        }
+
+        .input-glow { box-shadow: 0 0 15px rgba(212, 175, 55, 0.2); }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div id="v-cursor"></div>
+    <div id="cam-preview"><video id="webcam" class="w-full h-full object-cover" playsinline></video></div>
+
+    <div class="w-full max-w-4xl z-10">
+        <div class="mb-8 text-center">
+            <h1 class="heading text-gold text-2xl mb-2">NEURAL_INPUT_TERMINAL</h1>
+            <div id="display" class="cli-font w-full p-6 bg-zinc-900 border border-white/10 rounded-xl h-24 flex items-center justify-center text-2xl tracking-widest input-glow">
+                <span id="text-output" class="text-white">_</span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-10 gap-2 mb-4" id="keyboard-root">
+            <button class="node key h-14" onclick="typeKey('Q')">Q</button>
+            <button class="node key h-14" onclick="typeKey('W')">W</button>
+            <button class="node key h-14" onclick="typeKey('E')">E</button>
+            <button class="node key h-14" onclick="typeKey('R')">R</button>
+            <button class="node key h-14" onclick="typeKey('T')">T</button>
+            <button class="node key h-14" onclick="typeKey('Y')">Y</button>
+            <button class="node key h-14" onclick="typeKey('U')">U</button>
+            <button class="node key h-14" onclick="typeKey('I')">I</button>
+            <button class="node key h-14" onclick="typeKey('O')">O</button>
+            <button class="node key h-14" onclick="typeKey('P')">P</button>
+            
+            <div class="col-span-1"></div>
+            <button class="node key h-14" onclick="typeKey('A')">A</button>
+            <button class="node key h-14" onclick="typeKey('S')">S</button>
+            <button class="node key h-14" onclick="typeKey('D')">D</button>
+            <button class="node key h-14" onclick="typeKey('F')">F</button>
+            <button class="node key h-14" onclick="typeKey('G')">G</button>
+            <button class="node key h-14" onclick="typeKey('H')">H</button>
+            <button class="node key h-14" onclick="typeKey('J')">J</button>
+            <button class="node key h-14" onclick="typeKey('K')">K</button>
+            <button class="node key h-14" onclick="typeKey('L')">L</button>
+            
+            <button class="node key h-14 col-span-2 bg-red-900/20" onclick="backspace()">BACK</button>
+            <button class="node key h-14" onclick="typeKey('Z')">Z</button>
+            <button class="node key h-14" onclick="typeKey('X')">X</button>
+            <button class="node key h-14" onclick="typeKey('C')">C</button>
+            <button class="node key h-14" onclick="typeKey('V')">V</button>
+            <button class="node key h-14" onclick="typeKey('B')">B</button>
+            <button class="node key h-14" onclick="typeKey('N')">N</button>
+            <button class="node key h-14" onclick="typeKey('M')">M</button>
+            <button class="node key h-14 col-span-2" onclick="typeKey('.')">.</button>
+
+            <button class="node key h-14 col-span-7" onclick="typeKey(' ')">SPACE</button>
+            <button id="send-btn" class="node key h-14 col-span-3 bg-gold text-black border-none" onclick="sendMessage()">SEND_DATA</button>
+        </div>
+
+        <div class="text-center mt-6">
+            <a href="index.html" class="node text-xs heading text-gray-500 hover:text-gold transition-colors"> < EXIT_TERMINAL </a>
+        </div>
+    </div>
+
+    <script>
+        let message = "";
+        const output = document.getElementById('text-output');
+
+        function typeKey(char) {
+            message += char;
+            updateDisplay();
+        }
+
+        function backspace() {
+            message = message.slice(0, -1);
+            updateDisplay();
+        }
+
+        function updateDisplay() {
+            output.innerText = message + "_";
+        }
+
+        function sendMessage() {
+            if(message.trim() === "") return;
+            alert("Data Transmitted: " + message);
+            message = "";
+            updateDisplay();
+        }
+
+        // --- GESTURE LOGIC (Integrated from previous page) ---
+        const videoElement = document.getElementById('webcam');
+        const cursor = document.getElementById('v-cursor');
+        let isPinching = false;
+
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                const index = lm[8]; const thumb = lm[4];
+                const x = (1 - index.x) * window.innerWidth;
+                const y = index.y * window.innerHeight;
+
+                cursor.style.display = 'block';
+                cursor.style.left = x + 'px'; cursor.style.top = y + 'px';
+
+                const dist = Math.hypot(index.x - thumb.x, index.y - thumb.y);
+                if (dist < 0.04) { 
+                    if (!isPinching) {
+                        isPinching = true;
+                        cursor.classList.add('pinched');
+                        const el = document.elementFromPoint(x, y);
+                        const node = el ? el.closest('.node') : null;
+                        if (node) node.click();
+                    }
+                } else { 
+                    isPinching = false;
+                    cursor.classList.remove('pinched');
+                }
+                updateHover(x, y);
+            }
+        });
+
+        function updateHover(x, y) {
+            document.querySelectorAll('.node').forEach(el => {
+                const r = el.getBoundingClientRect();
+                if (x > r.left && x < r.right && y > r.top && y < r.bottom) el.classList.add('g-hover');
+                else el.classList.remove('g-hover');
+            });
+        }
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+    </script>
+</body>
+</html>

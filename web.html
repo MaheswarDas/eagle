@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Service Intelligence</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --dark: #050505; }
+        body { font-family: 'Outfit', sans-serif; background: var(--dark); color: #fff; overflow-x: hidden; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 3px; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        /* Gesture Cursor */
+        #v-cursor {
+            position: fixed; width: 30px; height: 30px; border: 2px solid var(--gold);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none;
+        }
+        #v-cursor.pinched { width: 15px; height: 15px; background: var(--gold); }
+
+        /* Modern Step Timeline */
+        .step-card {
+            background: rgba(255, 255, 255, 0.03);
+            border-left: 2px solid rgba(212, 175, 55, 0.3);
+            transition: all 0.4s ease;
+        }
+        .step-card:hover, .g-hover {
+            border-left-color: var(--gold);
+            background: rgba(212, 175, 55, 0.08);
+            transform: translateX(10px);
+        }
+
+        .glass { backdrop-filter: blur(20px); background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.05); }
+        
+        #cam-preview {
+            position: fixed; top: 20px; right: 20px; width: 120px; height: 90px;
+            border: 1px solid var(--gold); border-radius: 12px; transform: scaleX(-1);
+            opacity: 0.5; overflow: hidden;
+        }
+    </style>
+</head>
+<body class="pt-24 pb-12">
+
+    <div id="v-cursor"></div>
+    <div id="cam-preview"><video id="webcam" class="w-full h-full object-cover" playsinline></video></div>
+
+    <nav class="fixed top-0 w-full z-50 p-6 glass border-b border-white/5 flex justify-between items-center">
+        <a href="index.html" class="node heading text-gold text-sm flex items-center gap-2">
+            <i class="fas fa-arrow-left"></i> RETURN_TO_BASE
+        </a>
+        <div class="cli-font text-[10px] text-gray-500 uppercase tracking-widest">Protocol: Service_Deep_Dive</div>
+    </nav>
+
+    <main class="container mx-auto px-6 max-w-5xl">
+        <div class="mb-20">
+            <div class="cli-font text-gold text-xs mb-4">INTELLIGENCE_LAYER_01</div>
+            <h1 class="heading text-5xl md:text-6xl font-bold mb-6">WEB <br><span class="text-white/20 italic">DEVELOPMENT</span></h1>
+            <p class="text-gray-400 text-lg max-w-2xl font-light leading-relaxed">
+                We don't build websites; we architect reactive digital environments. Our modern workflow leverages Neural Design Principles to ensure every interaction is intuitive and lightning-fast.
+            </p>
+        </div>
+
+        <div class="space-y-8">
+            <h2 class="heading text-gold text-lg mb-10">THE_PROCESS</h2>
+
+            <div class="node step-card p-8 rounded-r-2xl">
+                <div class="flex items-start gap-6">
+                    <span class="cli-font text-gold font-bold">01</span>
+                    <div>
+                        <h3 class="heading text-sm mb-2">NEURAL_MAPPING</h3>
+                        <p class="text-gray-500 text-sm leading-relaxed">
+                            We begin by analyzing user intent. Our AI tools map out the most efficient user journeys, reducing "digital friction" before a single line of code is written.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="node step-card p-8 rounded-r-2xl">
+                <div class="flex items-start gap-6">
+                    <span class="cli-font text-gold font-bold">02</span>
+                    <div>
+                        <h3 class="heading text-sm mb-2">CORE_ARCHITECTURE</h3>
+                        <p class="text-gray-500 text-sm leading-relaxed">
+                            Using high-performance stacks like Rust and Next.js, we build a foundation that is secure by default and infinitely scalable.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="node step-card p-8 rounded-r-2xl">
+                <div class="flex items-start gap-6">
+                    <span class="cli-font text-gold font-bold">03</span>
+                    <div>
+                        <h3 class="heading text-sm mb-2">UI_SYNCHRONIZATION</h3>
+                        <p class="text-gray-500 text-sm leading-relaxed">
+                            We apply our "Cinematic Design" layer—smooth motion, glassmorphism, and responsive layouts that adapt to any human device perfectly.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="node step-card p-8 rounded-r-2xl">
+                <div class="flex items-start gap-6">
+                    <span class="cli-font text-gold font-bold">04</span>
+                    <div>
+                        <h3 class="heading text-sm mb-2">STRESS_TRANSMISSION</h3>
+                        <p class="text-gray-500 text-sm leading-relaxed">
+                            Automated bots simulate thousands of users to ensure 99.9% uptime. Once verified, we deploy to our global edge CDN network.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-24 p-12 rounded-3xl border border-gold/20 bg-gold/5 text-center">
+            <h4 class="heading text-xl mb-4">READY_TO_ELEVATE?</h4>
+            <a href="ecosystem.html" class="node inline-block bg-gold text-black px-10 py-4 heading text-[10px] font-bold tracking-widest shadow-xl">START_PROJECT</a>
+        </div>
+    </main>
+
+    <script>
+        // --- HAND NAVIGATION LOGIC ---
+        const videoElement = document.getElementById('webcam');
+        const cursor = document.getElementById('v-cursor');
+        let isPinching = false, lastY = 0;
+
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                const x = (1 - lm[8].x) * window.innerWidth;
+                const y = lm[8].y * window.innerHeight;
+
+                cursor.style.display = 'block';
+                cursor.style.left = x + 'px'; cursor.style.top = y + 'px';
+
+                const dist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y);
+                if (dist < 0.04) {
+                    if (!isPinching) {
+                        isPinching = true;
+                        cursor.classList.add('pinched');
+                        const el = document.elementFromPoint(x, y);
+                        const node = el ? el.closest('.node') : null;
+                        if (node) node.click();
+                    } else {
+                        const deltaY = (lm[8].y - lastY) * window.innerHeight * 2;
+                        window.scrollBy(0, deltaY);
+                    }
+                } else {
+                    isPinching = false;
+                    cursor.classList.remove('pinched');
+                }
+                lastY = lm[8].y;
+                
+                document.querySelectorAll('.node').forEach(el => {
+                    const r = el.getBoundingClientRect();
+                    if (x > r.left && x < r.right && y > r.top && y < r.bottom) el.classList.add('g-hover');
+                    else el.classList.remove('g-hover');
+                });
+            } else { cursor.style.display = 'none'; }
+        });
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+    </script>
+</body>
+</html>

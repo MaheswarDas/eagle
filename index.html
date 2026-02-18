@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Desirable Technology & Engineering</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --dark: #050505; }
+        body { font-family: 'Outfit', sans-serif; background: var(--dark); color: #fff; overflow-x: hidden; scroll-behavior: smooth; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 4px; text-transform: uppercase; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        /* Dynamic Aura & Cursor */
+        #aura { position: fixed; inset: 0; pointer-events: none; z-index: 0; transition: background 0.2s; }
+        #v-cursor {
+            position: fixed; width: 35px; height: 35px; border: 2px solid var(--gold);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none; transition: all 0.1s;
+        }
+        #v-cursor.pinched { width: 15px; height: 15px; background: var(--gold); }
+
+        /* Hover Animation */
+        .node { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); cursor: pointer; }
+        .node:hover, .g-hover { 
+            border-color: var(--gold) !important; 
+            background: rgba(212, 175, 55, 0.15) !important; 
+            transform: translateY(-10px) scale(1.02);
+            box-shadow: 0 15px 30px rgba(212, 175, 55, 0.2);
+            color: var(--gold);
+        }
+
+        .service-card {
+            background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(212, 175, 55, 0.1);
+            backdrop-filter: blur(15px);
+        }
+
+        #cam-preview {
+            position: fixed; bottom: 20px; right: 20px; width: 140px; height: 105px;
+            border: 1px solid var(--gold); border-radius: 12px; z-index: 1000;
+            transform: scaleX(-1); overflow: hidden; opacity: 0.4; pointer-events: none;
+        }
+
+        .gradient-text {
+            background: linear-gradient(to right, #D4AF37, #FFFFFF);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .status-dot { width: 8px; height: 8px; background: #D4AF37; border-radius: 50%; display: inline-block; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.3; transform: scale(1.2); } }
+    </style>
+</head>
+<body>
+
+    <div id="aura"></div>
+    <div id="v-cursor"></div>
+
+    <header class="fixed top-0 w-full z-[100] p-6 bg-black/60 backdrop-blur-xl border-b border-white/5">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="heading text-xl font-bold flex items-center gap-3">
+                <i class="fas fa-feather-alt text-gold"></i> EAGLE
+            </div>
+            <div class="cli-font text-[10px] text-gold/60 flex items-center gap-2">
+                <span class="status-dot"></span> NEURAL_LINK_READY
+            </div>
+        </div>
+    </header>
+
+    <section class="min-h-screen flex items-center justify-center pt-20 px-6">
+        <div class="container mx-auto grid md:grid-cols-2 gap-12 items-center">
+            <div class="z-10">
+                <div class="cli-font text-gold text-xs mb-4 opacity-70">> EST_2026 // AI_INTENT_LAB</div>
+                <h1 class="heading text-5xl md:text-7xl font-bold mb-6 leading-tight">
+                    Beyond <br><span class="gradient-text italic">Digital Vision.</span>
+                </h1>
+                <p class="text-gray-400 text-lg mb-8 max-w-lg font-light leading-relaxed">
+                    EAGLE architectures Desirable Technology. Navigate our stack using hand gestures—simply <strong>pinch</strong> to interact with any element.
+                </p>
+                <div class="flex gap-4">
+                    <a href="index.html" class="node bg-gold text-black px-8 py-4 font-bold heading text-[10px] tracking-widest shadow-lg shadow-gold/20 inline-block">Initiate Contact</a>
+                    <a href="ecosystem.html" class="node border border-white/20 px-8 py-4 font-bold heading text-[10px] tracking-widest inline-block">Explore Ecosystem</a>
+                </div>
+            </div>
+            <div class="relative group z-10">
+                <img src="https://img.freepik.com/premium-photo/eagle-black-background-generative-ai_849906-19640.jpg?semt=ais_user_personalization&w=740&q=80" 
+                     alt="Eagle Tech" class="rounded-3xl border border-gold/20 shadow-2xl transition duration-500 group-hover:scale-105 filter brightness-75">
+            </div>
+        </div>
+    </section>
+
+    <section id="services" class="py-32 container mx-auto px-6 relative z-10">
+        <div class="text-center mb-20">
+            <h2 class="heading text-3xl mb-4">The Multi-Domain Stack</h2>
+            <div class="h-1 w-20 bg-gold mx-auto"></div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
+    <div onclick="window.location.href='web.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-globe text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">Web Development</h3>
+        <p class="text-gray-500 text-xs">High-traffic, reactive web architecture.</p>
+    </div>
+    <div onclick="window.location.href='mobile.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-mobile-alt text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">Mobile Systems</h3>
+        <p class="text-gray-500 text-xs">Flutter-powered cross-platform apps.</p>
+    </div>
+    <div onclick="window.location.href='ai.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-robot text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">AI Agents</h3>
+        <p class="text-gray-500 text-xs">Autonomous logic for enterprise tasks.</p>
+    </div>
+    <div onclick="window.location.href='ml.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-brain text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">Machine Learning</h3>
+        <p class="text-gray-500 text-xs">Predictive modeling & big data analytics.</p>
+    </div>
+    <div onclick="window.location.href='dl.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-network-wired text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">Deep Learning</h3>
+        <p class="text-gray-500 text-xs">Neural network training for complex UI.</p>
+    </div>
+    <div onclick="window.location.href='vision.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-eye text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">Computer Vision</h3>
+        <p class="text-gray-500 text-xs">Real-time object & gesture detection.</p>
+    </div>
+    <div onclick="window.location.href='animation.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-video text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">3D Animation</h3>
+        <p class="text-gray-500 text-xs">Cinematic UX & high-fidelity motion.</p>
+    </div>
+    <div onclick="window.location.href='security.html'" class="service-card node p-8 rounded-3xl">
+        <i class="fas fa-shield-virus text-gold text-2xl mb-6"></i>
+        <h3 class="heading text-[10px] mb-2">Cyber Security</h3>
+        <p class="text-gray-500 text-xs">Next-gen encryption & threat detection.</p>
+    </div>
+</div>
+    </section>
+
+    <footer class="py-20 border-t border-white/5 bg-black/40 backdrop-blur-md text-center relative z-10">
+        <div class="container mx-auto px-6">
+            <div class="heading text-xl text-gold mb-6">EAGLE SYSTEMS</div>
+            <div class="mt-8 flex justify-center gap-6 text-gray-400">
+                <i class="fab fa-github hover:text-gold transition-colors cursor-pointer node"></i>
+                <i class="fab fa-linkedin hover:text-gold transition-colors cursor-pointer node"></i>
+                <i class="fab fa-twitter hover:text-gold transition-colors cursor-pointer node"></i>
+            </div>
+            <div class="mt-12 cli-font text-[10px] text-gray-600 uppercase tracking-widest">
+                © 2026 Eagle Technology Solutions // All Rights Reserved
+            </div>
+        </div>
+    </footer>
+
+    <div id="cam-preview"><video id="webcam" class="w-full h-full object-cover" playsinline></video></div>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const cursor = document.getElementById('v-cursor');
+        const aura = document.getElementById('aura');
+        
+        let lastY = 0, isPinching = false, isDragging = false;
+
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                const x = (1 - lm[8].x) * window.innerWidth;
+                const y = lm[8].y * window.innerHeight;
+
+                cursor.style.display = 'block';
+                cursor.style.left = x + 'px'; cursor.style.top = y + 'px';
+                aura.style.background = `radial-gradient(circle at ${x}px ${y}px, rgba(212, 175, 55, 0.12) 0%, transparent 70%)`;
+
+                const dist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y);
+                
+                if (dist < 0.05) { 
+                    if (!isPinching) { isPinching = true; cursor.classList.add('pinched'); }
+                    else {
+                        const deltaY = (lm[8].y - lastY) * window.innerHeight * 2.5;
+                        if (Math.abs(deltaY) > 2) { window.scrollBy(0, deltaY); isDragging = true; }
+                    }
+                } else { 
+                    if (isPinching && !isDragging) {
+                        const el = document.elementFromPoint(x, y);
+                        const node = el ? el.closest('.node') : null;
+                        if (node) node.click();
+                    }
+                    isPinching = false; isDragging = false;
+                    cursor.classList.remove('pinched');
+                }
+                lastY = lm[8].y;
+                
+                document.querySelectorAll('.node').forEach(el => {
+                    const r = el.getBoundingClientRect();
+                    if (x > r.left && x < r.right && y > r.top && y < r.bottom) el.classList.add('g-hover');
+                    else el.classList.remove('g-hover');
+                });
+            } else { cursor.style.display = 'none'; }
+        });
+
+        // Auto-Start Camera logic
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+    </script>
+</body>
+</html>
