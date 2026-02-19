@@ -37,10 +37,21 @@
         .g-hover { background: var(--gold) !important; color: black !important; transform: scale(1.1); }
         
         #cam-preview {
-            display: none;
-            opacity: 0;
-            position: fixed; top: 20px; right: 20px; width: 120px; height: 90px;
-            border: 1px solid var(--gold); border-radius: 8px; transform: scaleX(-1);
+            display: block; /* Ensures it's visible */
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 160px;
+            height: 120px;
+            border: 2px solid var(--gold);
+            border-radius: 12px;
+            overflow: hidden;
+            z-index: 1000;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            
+            /* Combines mirroring and grayscale */
+            transform: scaleX(-1); 
+            filter: grayscale(100%);
         }
 
         .input-glow { box-shadow: 0 0 15px rgba(212, 175, 55, 0.2); }
@@ -126,30 +137,51 @@
             updateDisplay();
         }
 
-        // --- GESTURE LOGIC (Integrated from previous page) ---
+        // --- GESTURE LOGIC (Stabilized & Optimized for Typing) ---
         const videoElement = document.getElementById('webcam');
         const cursor = document.getElementById('v-cursor');
+        
+        // Smoothing variables
+        let cursorX = window.innerWidth / 2;
+        let cursorY = window.innerHeight / 2;
+        const smoothing = 0.3; // Slightly faster response than the scroll page for snappy typing
         let isPinching = false;
 
         const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+        // Increased confidence threshold for better accuracy on small targets
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.85, minTrackingConfidence: 0.85 });
 
         hands.onResults((results) => {
             if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
                 const lm = results.multiHandLandmarks[0];
-                const index = lm[8]; const thumb = lm[4];
-                const x = (1 - index.x) * window.innerWidth;
-                const y = index.y * window.innerHeight;
+                const index = lm[8]; 
+                const thumb = lm[4];
+                
+                // 1. Smooth Cursor Movement (Lerp)
+                const targetX = (1 - index.x) * window.innerWidth;
+                const targetY = index.y * window.innerHeight;
+                
+                cursorX += (targetX - cursorX) * smoothing;
+                cursorY += (targetY - cursorY) * smoothing;
 
                 cursor.style.display = 'block';
-                cursor.style.left = x + 'px'; cursor.style.top = y + 'px';
+                cursor.style.left = cursorX + 'px'; 
+                cursor.style.top = cursorY + 'px';
 
-                const dist = Math.hypot(index.x - thumb.x, index.y - thumb.y);
-                if (dist < 0.04) { 
+                // 2. 3D Distance for accurate pinch
+                const dist = Math.hypot(index.x - thumb.x, index.y - thumb.y, index.z - thumb.z);
+                
+                if (dist < 0.05) { 
                     if (!isPinching) {
                         isPinching = true;
                         cursor.classList.add('pinched');
-                        const el = document.elementFromPoint(x, y);
+                        
+                        // Visual click feedback
+                        cursor.style.transform = "translate(-50%, -50%) scale(0.5)";
+                        setTimeout(() => cursor.style.transform = "translate(-50%, -50%) scale(1)", 150);
+
+                        // 3. Click exactly where the smoothed cursor is
+                        const el = document.elementFromPoint(cursorX, cursorY);
                         const node = el ? el.closest('.node') : null;
                         if (node) node.click();
                     }
@@ -157,7 +189,11 @@
                     isPinching = false;
                     cursor.classList.remove('pinched');
                 }
-                updateHover(x, y);
+                updateHover(cursorX, cursorY);
+            } else {
+                cursor.style.display = 'none';
+                isPinching = false;
+                cursor.classList.remove('pinched');
             }
         });
 

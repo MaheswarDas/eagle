@@ -41,11 +41,21 @@
         .glass { backdrop-filter: blur(20px); background: rgba(0,0,0,0.6); border-bottom: 1px solid rgba(255,255,255,0.05); }
         
         #cam-preview {
-            position: fixed; top: 20px; right: 20px; width: 120px; height: 90px;
-            border: 1px solid var(--gold); border-radius: 12px; transform: scaleX(-1);
-            opacity: 0.4; overflow: hidden; pointer-events: none;
-            display: none;
-            opacity: 0;
+            display: block; /* Ensures it's visible */
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 160px;
+            height: 120px;
+            border: 2px solid var(--gold);
+            border-radius: 12px;
+            overflow: hidden;
+            z-index: 1000;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            
+            /* Combines mirroring and grayscale */
+            transform: scaleX(-1); 
+            filter: grayscale(100%);
         }
 
         .gradient-text {

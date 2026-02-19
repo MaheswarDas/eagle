@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Kinetic Football</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --neon: #00ff88; --dark: #030303; }
+        body { font-family: 'Outfit', sans-serif; background: radial-gradient(circle at center, #0a110a 0%, #000 100%); color: #fff; overflow: hidden; margin: 0; padding: 0; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 4px; text-transform: uppercase; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        #v-cursor {
+            position: fixed; width: 40px; height: 40px; border: 2px solid var(--neon);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none; transition: width 0.1s, height 0.1s;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.4);
+        }
+        #v-cursor.pinched { width: 15px; height: 15px; background: var(--neon); box-shadow: 0 0 30px var(--neon); }
+
+        .scanlines {
+            position: fixed; inset: 0; z-index: 15; pointer-events: none;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 4px; opacity: 0.6;
+        }
+
+        .node { transition: all 0.3s ease; cursor: pointer; z-index: 100; position: relative; }
+        .node:hover { color: var(--neon); transform: scale(1.05); }
+
+        #cam-preview {
+            display: block; position: fixed; bottom: 30px; right: 30px;
+            width: 140px; height: 100px; border: 1px solid rgba(0, 255, 136, 0.3); border-radius: 8px;
+            overflow: hidden; z-index: 1000; transform: scaleX(-1); filter: grayscale(100%) brightness(1.2);
+        }
+        
+        #canvas1 { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; }
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div class="scanlines"></div>
+    <div id="v-cursor"></div>
+    
+    <canvas id="canvas1"></canvas>
+
+    <div class="ui-layer flex flex-col justify-between p-8">
+        <div class="flex justify-between items-start">
+            <div class="heading text-xl font-bold flex items-center gap-3">
+                <i class="fas fa-futbol text-green-400"></i> KINETIC_SPHERE
+            </div>
+            <div class="cli-font text-[10px] text-right pointer-events-auto border border-green-500/20 bg-green-900/10 p-3 rounded backdrop-blur-md">
+                <p id="status-text" class="text-green-400 mb-1"><i class="fas fa-circle-notch fa-spin mr-1"></i> PHYSICS ENGINE: ONLINE</p>
+                <div class="h-[1px] w-full bg-green-500/30 my-2"></div>
+                <p class="text-gray-400">OPEN HAND = STRIKE / KICK</p>
+                <p class="text-gold">PINCH NEAR BALL = CATCH & THROW</p>
+            </div>
+        </div>
+
+        <div class="flex justify-center pointer-events-auto pb-10">
+            <a href="index.html" class="node heading text-[12px] tracking-widest text-gray-300 border border-white/10 px-8 py-4 rounded-full backdrop-blur-md bg-black/40 hover:border-green-400 transition-all">
+                < RETURN TO HUB
+            </a>
+        </div>
+    </div>
+
+    <div id="cam-preview"><video id="webcam" class="w-full h-full object-cover" playsinline></video></div>
+
+    <script>
+        // --- 1. MEDIA PIPE & HAND VELOCITY TRACKING ---
+        const videoElement = document.getElementById('webcam');
+        const cursor = document.getElementById('v-cursor');
+        
+        window.handX = window.innerWidth / 2;
+        window.handY = window.innerHeight / 2;
+        window.handVx = 0; // Hand Velocity X
+        window.handVy = 0; // Hand Velocity Y
+        let lastHandX = window.handX;
+        let lastHandY = window.handY;
+
+        window.isPinching = false;
+        window.wasPinching = false;
+        window.isHandVisible = false;
+
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.85, minTrackingConfidence: 0.85 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                window.isHandVisible = true;
+                const lm = results.multiHandLandmarks[0];
+                
+                const targetX = (1 - lm[8].x) * window.innerWidth;
+                const targetY = lm[8].y * window.innerHeight;
+                
+                window.handX += (targetX - window.handX) * 0.3;
+                window.handY += (targetY - window.handY) * 0.3;
+
+                // Calculate hand speed for kicking/throwing
+                window.handVx = window.handX - lastHandX;
+                window.handVy = window.handY - lastHandY;
+                lastHandX = window.handX;
+                lastHandY = window.handY;
+
+                cursor.style.display = 'block';
+                cursor.style.left = window.handX + 'px'; 
+                cursor.style.top = window.handY + 'px';
+
+                const pinchDist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y, lm[8].z - lm[4].z);
+                window.wasPinching = window.isPinching;
+
+                if (pinchDist < 0.05) { 
+                    if (!window.isPinching) {
+                        window.isPinching = true;
+                        cursor.classList.add('pinched');
+                        // UI Click check
+                        const el = document.elementFromPoint(window.handX, window.handY);
+                        const node = el ? el.closest('.node') : null;
+                        if (node) node.click();
+                    }
+                } else { 
+                    window.isPinching = false;
+                    cursor.classList.remove('pinched');
+                }
+            } else { 
+                window.isHandVisible = false;
+                cursor.style.display = 'none'; 
+                window.wasPinching = window.isPinching;
+                window.isPinching = false;
+            }
+        });
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+
+        // --- 2. 3D FOOTBALL PHYSICS ENGINE ---
+        const canvas = document.getElementById('canvas1');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Ball Properties
+        let ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 4,
+            vx: 0,
+            vy: 0,
+            radius: 80,
+            isGrabbed: false,
+            // 3D Rotation angles
+            rotX: 0,
+            rotY: 0,
+            spinX: 0.05,
+            spinY: 0.02
+        };
+
+        // Generate 3D Sphere Particles (Fibonacci lattice)
+        const numPoints = 250;
+        let spherePoints = [];
+        const phi = Math.PI * (3 - Math.sqrt(5)); // Golden angle
+
+        for (let i = 0; i < numPoints; i++) {
+            let y = 1 - (i / (numPoints - 1)) * 2; 
+            let radiusAtY = Math.sqrt(1 - y * y);
+            let theta = phi * i;
+
+            let x = Math.cos(theta) * radiusAtY;
+            let z = Math.sin(theta) * radiusAtY;
+
+            spherePoints.push({x: x, y: y, z: z});
+        }
+
+        // Project 3D to 2D
+        function rotate3D(point, pitch, yaw) {
+            // Rotate around X axis
+            let y1 = point.y * Math.cos(pitch) - point.z * Math.sin(pitch);
+            let z1 = point.y * Math.sin(pitch) + point.z * Math.cos(pitch);
+            // Rotate around Y axis
+            let x2 = point.x * Math.cos(yaw) + z1 * Math.sin(yaw);
+            let z2 = -point.x * Math.sin(yaw) + z1 * Math.cos(yaw);
+            
+            return { x: x2, y: y1, z: z2 };
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(5, 10, 5, 0.4)'; // Motion trail
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            let distToHand = Math.hypot(ball.x - window.handX, ball.y - window.handY);
+
+            // --- INTERACTION LOGIC ---
+            if (window.isHandVisible) {
+                // GRAB LOGIC
+                if (window.isPinching && distToHand < ball.radius + 50 && !ball.isGrabbed) {
+                    ball.isGrabbed = true; // Caught the ball
+                }
+
+                if (ball.isGrabbed) {
+                    // Ball follows hand exactly
+                    ball.x = window.handX;
+                    ball.y = window.handY + 20; // Hold it slightly below cursor
+                    ball.vx = window.handVx;
+                    ball.vy = window.handVy;
+                    // Spin slows down while held
+                    ball.spinX *= 0.9;
+                    ball.spinY *= 0.9;
+
+                    if (!window.isPinching) {
+                        // THROW LOGIC (Released pinch)
+                        ball.isGrabbed = false;
+                        ball.spinX = window.handVy * 0.01;
+                        ball.spinY = window.handVx * 0.01;
+                    }
+                } 
+                // KICK LOGIC (Hit ball with open hand)
+                else if (!window.isPinching && distToHand < ball.radius + 30) {
+                    let hitForceX = window.handVx * 0.8;
+                    let hitForceY = window.handVy * 0.8;
+                    
+                    // Add repulsion if hand is just resting on it
+                    let dx = ball.x - window.handX;
+                    let dy = ball.y - window.handY;
+                    ball.vx += (dx / distToHand) * 5 + hitForceX;
+                    ball.vy += (dy / distToHand) * 5 + hitForceY;
+                    
+                    // Add spin based on the hit
+                    ball.spinX = ball.vy * 0.005;
+                    ball.spinY = ball.vx * 0.005;
+                }
+            } else {
+                ball.isGrabbed = false;
+            }
+
+            // --- PHYSICS ENGINE ---
+            if (!ball.isGrabbed) {
+                let gravity = 0.8;
+                let friction = 0.99;
+                let bounce = 0.75; // How bouncy the ball is
+
+                ball.vy += gravity; // Apply gravity
+                ball.vx *= friction; // Air resistance
+                ball.vy *= friction;
+
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+
+                // Floor Collision
+                if (ball.y + ball.radius > canvas.height) {
+                    ball.y = canvas.height - ball.radius;
+                    ball.vy *= -bounce; // Bounce up
+                    ball.vx *= 0.9; // Friction against the ground
+                    ball.spinY *= 0.9; // Slow spin when hitting ground
+                }
+                // Ceiling Collision
+                if (ball.y - ball.radius < 0) {
+                    ball.y = ball.radius;
+                    ball.vy *= -bounce;
+                }
+                // Wall Collisions
+                if (ball.x + ball.radius > canvas.width) {
+                    ball.x = canvas.width - ball.radius;
+                    ball.vx *= -bounce;
+                }
+                if (ball.x - ball.radius < 0) {
+                    ball.x = ball.radius;
+                    ball.vx *= -bounce;
+                }
+            }
+
+            // Update Ball Rotation
+            ball.rotX += ball.spinX;
+            ball.rotY += ball.spinY;
+
+            // --- DRAW THE BALL ---
+            // Draw a subtle glowing aura behind the ball
+            let glowColor = ball.isGrabbed ? 'rgba(212, 175, 55, 0.2)' : 'rgba(0, 255, 136, 0.1)';
+            ctx.beginPath();
+            ctx.fillStyle = glowColor;
+            ctx.arc(ball.x, ball.y, ball.radius * 1.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Draw the 3D particles
+            spherePoints.forEach(p => {
+                let rotated = rotate3D(p, ball.rotX, ball.rotY);
+                
+                // Z-index sorting fake: closer particles are larger and brighter
+                let perspective = (rotated.z + 1) / 2; // Range 0 to 1
+                
+                let px = ball.x + rotated.x * ball.radius;
+                let py = ball.y + rotated.y * ball.radius;
+                
+                // Make the back of the sphere darker/smaller
+                let size = perspective * 3 + 0.5;
+                let alpha = perspective * 0.8 + 0.2;
+                
+                ctx.fillStyle = ball.isGrabbed ? `rgba(212, 175, 55, ${alpha})` : `rgba(0, 255, 136, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(px, py, size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw connecting lines to make it look like a wireframe/football mesh
+            ctx.strokeStyle = ball.isGrabbed ? 'rgba(212, 175, 55, 0.15)' : 'rgba(0, 255, 136, 0.15)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < spherePoints.length; i+=2) {
+                let p1 = rotate3D(spherePoints[i], ball.rotX, ball.rotY);
+                if (p1.z < 0) continue; // Only draw lines for the front half to save performance and make it look clean
+
+                for (let j = i+1; j < spherePoints.length; j+=3) {
+                    let p2 = rotate3D(spherePoints[j], ball.rotX, ball.rotY);
+                    if (p2.z < 0) continue;
+
+                    let dist = Math.hypot(p1.x - p2.x, p1.y - p2.y, p1.z - p2.z);
+                    if (dist < 0.4) { // Connect nearby dots
+                        ctx.beginPath();
+                        ctx.moveTo(ball.x + p1.x * ball.radius, ball.y + p1.y * ball.radius);
+                        ctx.lineTo(ball.x + p2.x * ball.radius, ball.y + p2.y * ball.radius);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+        window.addEventListener('resize', function() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            // Reset ball if screen resizes
+            if (ball.y > canvas.height) ball.y = canvas.height - ball.radius;
+        });
+    </script>
+</body>
+</html>

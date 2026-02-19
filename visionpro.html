@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Computer Vision HUD</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --cyan: #00f3ff; --dark: #030303; }
+        body { font-family: 'Outfit', sans-serif; background: #000; color: #fff; overflow: hidden; margin: 0; padding: 0; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 4px; text-transform: uppercase; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        /* Fullscreen Webcam Feed */
+        #main-webcam {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            object-fit: cover; transform: scaleX(-1); /* Mirror the feed */
+            filter: grayscale(80%) contrast(120%) brightness(0.4); 
+            z-index: 1;
+        }
+
+        /* Canvas for drawing targeting boxes (REMOVED SCALEX(-1) SO TEXT IS READABLE) */
+        #hud-canvas {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: 10; pointer-events: none; 
+        }
+
+        /* Gesture Cursor */
+        #v-cursor {
+            position: fixed; width: 40px; height: 40px; border: 1px solid var(--cyan);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none; transition: width 0.15s, height 0.15s;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.4);
+        }
+        #v-cursor::after {
+            content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
+            background: var(--gold); border-radius: 50%; transform: translate(-50%, -50%);
+        }
+        #v-cursor.pinched { width: 15px; height: 15px; background: var(--cyan); box-shadow: 0 0 30px var(--cyan); }
+
+        /* UI Overlays */
+        .scanlines {
+            position: fixed; inset: 0; z-index: 15; pointer-events: none;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 4px; opacity: 0.5;
+        }
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; }
+        
+        .node { transition: all 0.3s ease; cursor: pointer; pointer-events: auto; }
+        .node:hover, .g-hover { color: var(--cyan); transform: scale(1.05); border-color: var(--cyan) !important; }
+
+        /* Loader */
+        #loader {
+            position: fixed; inset: 0; background: var(--dark); z-index: 5000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <i class="fas fa-circle-notch fa-spin text-cyan-400 text-4xl mb-4"></i>
+        <div class="cli-font text-cyan-400 tracking-widest text-sm">INITIALIZING VISION NEURAL NET...</div>
+    </div>
+
+    <div class="scanlines"></div>
+    <div id="v-cursor"></div>
+    
+    <video id="main-webcam" playsinline autoplay muted></video>
+    <canvas id="hud-canvas"></canvas>
+
+    <div class="ui-layer flex flex-col justify-between p-8">
+        <div class="flex justify-between items-start">
+            <div class="heading text-xl font-bold flex items-center gap-3 text-white">
+                <i class="fas fa-eye text-cyan-400"></i> EAGLE_VISION
+            </div>
+            <div class="cli-font text-[10px] text-right border border-cyan-500/20 bg-cyan-900/10 p-3 rounded backdrop-blur-md">
+                <p class="text-cyan-400 mb-1"><i class="fas fa-satellite fa-fade mr-1"></i> SCANNING ENVIRONMENT</p>
+                <div class="h-[1px] w-full bg-cyan-500/30 my-2"></div>
+                <p class="text-gray-400">MODEL: <span class="text-white">COCO-SSD V2</span></p>
+                <p class="text-gray-400" id="fps-counter">TARGETS: <span class="text-gold">0 DETECTED</span></p>
+            </div>
+        </div>
+
+        <div class="flex justify-center pb-10">
+            <a href="index.html" class="node heading text-[12px] tracking-widest text-gray-300 border border-white/20 px-8 py-4 rounded-full backdrop-blur-md bg-black/60 hover:bg-black transition-all">
+                < SHUTDOWN OPTICS
+            </a>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('main-webcam');
+        const canvas = document.getElementById('hud-canvas');
+        const ctx = canvas.getContext('2d');
+        const cursor = document.getElementById('v-cursor');
+        const loader = document.getElementById('loader');
+        const fpsCounter = document.getElementById('fps-counter');
+
+        let cursorX = window.innerWidth / 2;
+        let cursorY = window.innerHeight / 2;
+        let isPinching = false;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- 1. INITIALIZE OBJECT DETECTION (TensorFlow.js) ---
+        let objectDetector;
+        
+        async function loadVisionModel() {
+            try {
+                objectDetector = await cocoSsd.load();
+                loader.style.opacity = '0';
+                setTimeout(() => loader.style.display = 'none', 500);
+                detectObjects(); 
+            } catch (error) {
+                console.error("Failed to load Vision Model:", error);
+                loader.innerHTML = "<div class='text-red-500 cli-font'>SYSTEM FAILURE: VISION MODULE OFFLINE</div>";
+            }
+        }
+
+        function detectObjects() {
+            if (video.readyState === 4) {
+                objectDetector.detect(video).then(predictions => {
+                    drawHUD(predictions);
+                    fpsCounter.innerHTML = `TARGETS: <span class="text-gold">${predictions.length} DETECTED</span>`;
+                    requestAnimationFrame(detectObjects); 
+                });
+            } else {
+                requestAnimationFrame(detectObjects);
+            }
+        }
+
+        function drawHUD(predictions) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const videoRatio = video.videoWidth / video.videoHeight;
+            const windowRatio = window.innerWidth / window.innerHeight;
+            
+            let scale, offsetX = 0, offsetY = 0;
+            
+            if (windowRatio > videoRatio) {
+                scale = window.innerWidth / video.videoWidth;
+                offsetY = (window.innerHeight - video.videoHeight * scale) / 2;
+            } else {
+                scale = window.innerHeight / video.videoHeight;
+                offsetX = (window.innerWidth - video.videoWidth * scale) / 2;
+            }
+
+            predictions.forEach(prediction => {
+                const [x, y, width, height] = prediction.bbox;
+                const screenW = width * scale;
+                const screenH = height * scale;
+                
+                // MATH FIX: We calculate the mirrored X position manually here 
+                // so we don't have to mirror the entire canvas (which breaks text).
+                const screenX = canvas.width - ((x * scale) + offsetX) - screenW;
+                const screenY = (y * scale) + offsetY;
+
+                // Draw Cyberpunk Targeting Box
+                ctx.strokeStyle = '#00f3ff';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(screenX, screenY, screenW, screenH);
+
+                // Draw Corner Accents
+                const cornerSize = 20;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(screenX, screenY + cornerSize);
+                ctx.lineTo(screenX, screenY);
+                ctx.lineTo(screenX + cornerSize, screenY);
+                ctx.moveTo(screenX + screenW - cornerSize, screenY);
+                ctx.lineTo(screenX + screenW, screenY);
+                ctx.lineTo(screenX + screenW, screenY + cornerSize);
+                ctx.moveTo(screenX, screenY + screenH - cornerSize);
+                ctx.lineTo(screenX, screenY + screenH);
+                ctx.lineTo(screenX + cornerSize, screenY + screenH);
+                ctx.moveTo(screenX + screenW - cornerSize, screenY + screenH);
+                ctx.lineTo(screenX + screenW, screenY + screenH);
+                ctx.lineTo(screenX + screenW, screenY + screenH - cornerSize);
+                ctx.stroke();
+
+                // Draw Label Background
+                ctx.fillStyle = 'rgba(0, 243, 255, 0.2)';
+                ctx.fillRect(screenX, screenY - 25, screenW, 25);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+                ctx.fillRect(screenX, screenY - 25, screenW, 25);
+
+                // Draw Text (Now renders perfectly readable!)
+                const score = Math.round(prediction.score * 100);
+                ctx.fillStyle = '#00f3ff';
+                ctx.font = 'bold 12px "Fira Code", monospace';
+                ctx.fillText(`[ ${prediction.class.toUpperCase()} : ${score}% ]`, screenX + 5, screenY - 8);
+            });
+        }
+
+        // --- 2. INITIALIZE GESTURE CURSOR (MediaPipe) ---
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                
+                const targetX = (1 - lm[8].x) * window.innerWidth;
+                const targetY = lm[8].y * window.innerHeight;
+                
+                cursorX += (targetX - cursorX) * 0.3;
+                cursorY += (targetY - cursorY) * 0.3;
+
+                cursor.style.display = 'block';
+                cursor.style.left = cursorX + 'px'; 
+                cursor.style.top = cursorY + 'px';
+
+                const pinchDist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y, lm[8].z - lm[4].z);
+
+                if (pinchDist < 0.05) { 
+                    if (!isPinching) {
+                        isPinching = true;
+                        cursor.classList.add('pinched');
+                        const el = document.elementFromPoint(cursorX, cursorY);
+                        const node = el ? el.closest('.node') : null;
+                        if (node) node.click();
+                    }
+                } else { 
+                    isPinching = false;
+                    cursor.classList.remove('pinched');
+                }
+
+                document.querySelectorAll('.node').forEach(el => {
+                    const r = el.getBoundingClientRect();
+                    if (cursorX > r.left && cursorX < r.right && cursorY > r.top && cursorY < r.bottom) el.classList.add('g-hover');
+                    else el.classList.remove('g-hover');
+                });
+            } else { 
+                cursor.style.display = 'none'; 
+                isPinching = false;
+            }
+        });
+
+        // --- 3. START CAMERA STREAM FOR BOTH MODELS ---
+        const camera = new Camera(video, {
+            onFrame: async () => { 
+                await hands.send({image: video}); 
+            },
+            width: 1280, height: 720
+        });
+        
+        camera.start().then(() => {
+            loadVisionModel();
+        });
+
+    </script>
+</body>
+</html>

@@ -44,7 +44,21 @@
 
         /* CAMERA HIDDEN: Setting display to none so user doesn't see themselves */
         #cam-preview {
-            display: none; 
+           display: block; /* Ensures it's visible */
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 160px;
+            height: 120px;
+            border: 2px solid var(--gold);
+            border-radius: 12px;
+            overflow: hidden;
+            z-index: 1000;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            
+            /* Combines mirroring and grayscale */
+            transform: scaleX(-1); 
+            filter: grayscale(100%);
         }
 
         .gradient-text {
@@ -145,6 +159,18 @@
         </div>
     </section>
 
+    <section class="py-12 flex flex-wrap justify-center gap-6 relative z-10">
+        <a href="galaxy.html" class="node bg-transparent border border-gold/40 px-10 py-5 font-bold heading text-[12px] tracking-widest text-gold shadow-lg shadow-gold/10 flex items-center gap-3 rounded-full hover:bg-gold hover:text-black transition-all">
+            <i class="fas fa-atom text-xl"></i> Enter Galaxy Simulation
+        </a>
+        <a href="eagle-entity.html" class="node bg-transparent border border-gold/40 px-10 py-5 font-bold heading text-[12px] tracking-widest text-gold shadow-lg shadow-gold/10 flex items-center gap-3 rounded-full hover:bg-gold hover:text-black transition-all">
+            <i class="fas fa-futbol text-xl"></i> Enter Football Simulation
+        </a>
+        <a href="visionpro.html" class="node bg-transparent border border-gold/40 px-10 py-5 font-bold heading text-[12px] tracking-widest text-gold shadow-lg shadow-gold/10 flex items-center gap-3 rounded-full hover:bg-gold hover:text-black transition-all">
+            <i class="fas fa-eye text-xl"></i> Object Detection
+        </a>
+    </section>
+
     <footer class="py-20 border-t border-white/5 bg-black/40 backdrop-blur-md text-center relative z-10">
         <div class="container mx-auto px-6">
             <div class="heading text-xl text-gold mb-6">EAGLE SYSTEMS</div>
@@ -166,46 +192,95 @@
         const cursor = document.getElementById('v-cursor');
         const aura = document.getElementById('aura');
         
-        let lastY = 0, isPinching = false, isDragging = false;
+        // Smoothing variables
+        let cursorX = window.innerWidth / 2;
+        let cursorY = window.innerHeight / 2;
+        const smoothing = 0.25; // Lower = smoother but slower, Higher = faster but jittery
+        
+        // Interaction states
+        let isPinching = false;
+        let pinchStartY = 0;
+        let pinchStartTime = 0;
+        let hasScrolled = false;
 
         const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.8, minTrackingConfidence: 0.8 });
+        // Increased tracking confidence slightly for better stability
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.85, minTrackingConfidence: 0.85 });
 
         hands.onResults((results) => {
             if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
                 const lm = results.multiHandLandmarks[0];
-                const x = (1 - lm[8].x) * window.innerWidth;
-                const y = lm[8].y * window.innerHeight;
+                
+                // 1. Smooth Cursor Movement (Lerp)
+                const targetX = (1 - lm[8].x) * window.innerWidth;
+                const targetY = lm[8].y * window.innerHeight;
+                
+                cursorX += (targetX - cursorX) * smoothing;
+                cursorY += (targetY - cursorY) * smoothing;
 
                 cursor.style.display = 'block';
-                cursor.style.left = x + 'px'; cursor.style.top = y + 'px';
-                aura.style.background = `radial-gradient(circle at ${x}px ${y}px, rgba(212, 175, 55, 0.12) 0%, transparent 70%)`;
+                cursor.style.left = cursorX + 'px'; 
+                cursor.style.top = cursorY + 'px';
+                aura.style.background = `radial-gradient(circle at ${cursorX}px ${cursorY}px, rgba(212, 175, 55, 0.12) 0%, transparent 70%)`;
 
-                const dist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y);
-                
-                if (dist < 0.05) { 
-                    if (!isPinching) { isPinching = true; cursor.classList.add('pinched'); }
-                    else {
-                        const deltaY = (lm[8].y - lastY) * window.innerHeight * 2.5;
-                        if (Math.abs(deltaY) > 2) { window.scrollBy(0, deltaY); isDragging = true; }
+                // 2. 3D Pinch Detection (Using X, Y, and Z for depth accuracy)
+                // lm[8] = Index tip, lm[4] = Thumb tip
+                const pinchDist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y, lm[8].z - lm[4].z);
+                const pinchThreshold = 0.05; 
+
+                if (pinchDist < pinchThreshold) { 
+                    if (!isPinching) { 
+                        // Start Pinch
+                        isPinching = true; 
+                        pinchStartY = cursorY;
+                        pinchStartTime = Date.now();
+                        hasScrolled = false;
+                        cursor.classList.add('pinched'); 
+                    } else {
+                        // 3. Smooth Scrolling with a "Deadzone"
+                        const deltaY = cursorY - pinchStartY;
+                        if (Math.abs(deltaY) > 25) { // 25px deadzone prevents accidental scroll
+                            window.scrollBy(0, deltaY * 0.08); // Smooth scroll multiplier
+                            hasScrolled = true;
+                        }
                     }
                 } else { 
-                    if (isPinching && !isDragging) {
-                        const el = document.elementFromPoint(x, y);
-                        const node = el ? el.closest('.node') : null;
-                        if (node) node.click();
+                    if (isPinching) {
+                        // 4. Smart Click Logic (Release of a pinch)
+                        const pinchDuration = Date.now() - pinchStartTime;
+                        
+                        // If it was a quick pinch and we didn't scroll, treat it as a click
+                        if (!hasScrolled && pinchDuration < 400) {
+                            const el = document.elementFromPoint(cursorX, cursorY);
+                            const node = el ? el.closest('.node') : null;
+                            if (node) {
+                                // Visual click feedback
+                                cursor.style.transform = "translate(-50%, -50%) scale(0.5)";
+                                setTimeout(() => cursor.style.transform = "translate(-50%, -50%) scale(1)", 150);
+                                node.click();
+                            }
+                        }
+                        
+                        isPinching = false; 
+                        hasScrolled = false;
+                        cursor.classList.remove('pinched');
                     }
-                    isPinching = false; isDragging = false;
-                    cursor.classList.remove('pinched');
                 }
-                lastY = lm[8].y;
                 
+                // Hover Effects using smoothed coordinates
                 document.querySelectorAll('.node').forEach(el => {
                     const r = el.getBoundingClientRect();
-                    if (x > r.left && x < r.right && y > r.top && y < r.bottom) el.classList.add('g-hover');
-                    else el.classList.remove('g-hover');
+                    if (cursorX > r.left && cursorX < r.right && cursorY > r.top && cursorY < r.bottom) {
+                        el.classList.add('g-hover');
+                    } else {
+                        el.classList.remove('g-hover');
+                    }
                 });
-            } else { cursor.style.display = 'none'; }
+            } else { 
+                cursor.style.display = 'none'; 
+                isPinching = false;
+                cursor.classList.remove('pinched');
+            }
         });
 
         const camera = new Camera(videoElement, {

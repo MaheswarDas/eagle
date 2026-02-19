@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Quantum Structure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --cyan: #00f3ff; --dark: #030303; }
+        body { font-family: 'Outfit', sans-serif; background: #000; color: #fff; overflow: hidden; margin: 0; padding: 0; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 4px; text-transform: uppercase; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        /* Gesture Cursor */
+        #v-cursor {
+            position: fixed; width: 40px; height: 40px; border: 1px solid var(--cyan);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none; transition: width 0.15s, height 0.15s;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.4), inset 0 0 10px rgba(0, 243, 255, 0.2);
+        }
+        #v-cursor::after {
+            content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
+            background: var(--gold); border-radius: 50%; transform: translate(-50%, -50%);
+        }
+        #v-cursor.pinched { width: 12px; height: 12px; background: var(--gold); border-color: var(--gold); box-shadow: 0 0 30px var(--gold); }
+
+        /* Holographic Scanline Overlay */
+        .scanlines {
+            position: fixed; inset: 0; z-index: 15; pointer-events: none;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1));
+            background-size: 100% 4px; opacity: 0.5;
+        }
+
+        /* Hover Node */
+        .node { transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); cursor: pointer; z-index: 100; position: relative; }
+        .node:hover, .g-hover { color: var(--cyan); transform: scale(1.05); text-shadow: 0 0 10px var(--cyan); border-color: var(--cyan) !important; }
+
+        /* Camera Settings */
+        #cam-preview {
+            display: block; position: fixed; bottom: 30px; right: 30px;
+            width: 140px; height: 100px; border: 1px solid rgba(0, 243, 255, 0.3); border-radius: 8px;
+            overflow: hidden; z-index: 1000; transform: scaleX(-1); filter: grayscale(100%) contrast(120%) brightness(0.8);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8); backdrop-filter: blur(5px);
+        }
+        #cam-preview::before {
+             content: 'SYS.CAM_ONLINE'; position: absolute; top: 4px; left: 6px; z-index: 2;
+            font-family: 'Fira Code', monospace; font-size: 7px; color: var(--cyan);
+        }
+
+        #canvas1 { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; }
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div class="scanlines"></div>
+    <div id="v-cursor"></div>
+    
+    <canvas id="canvas1"></canvas>
+
+    <div class="ui-layer flex flex-col justify-between p-8">
+        <div class="flex justify-between items-start">
+            <div class="heading text-xl font-bold flex items-center gap-3">
+                <i class="fas fa-atom text-cyan-400"></i> EAGLE
+            </div>
+            <div class="cli-font text-[10px] text-right pointer-events-auto border border-cyan-500/20 bg-cyan-900/10 p-3 rounded backdrop-blur-md">
+                <p class="text-cyan-400 mb-1"><i class="fas fa-circle-notch fa-spin mr-1"></i> QUANTUM_TORUS_ACTIVE</p>
+                <p class="text-gray-400">STATE: <span class="text-white">STRUCTURE STABLE</span></p>
+                <div class="h-[1px] w-full bg-cyan-500/30 my-2"></div>
+                <p class="text-gray-500">OPEN HAND = DISPERSE PARTICLES</p>
+                <p class="text-gold">PINCH & HOLD = COLLAPSE STRUCTURE</p>
+            </div>
+        </div>
+
+        <div class="flex justify-center pointer-events-auto pb-10">
+            <a href="index.html" class="node heading text-[12px] tracking-widest text-gray-300 border border-white/10 px-8 py-4 rounded-full backdrop-blur-md bg-black/40 hover:bg-black transition-all">
+                < TERMINATE SIMULATION
+            </a>
+        </div>
+    </div>
+
+    <div id="cam-preview"><video id="webcam" class="w-full h-full object-cover" playsinline></video></div>
+
+    <script>
+        // --- 1. MEDIA PIPE SETUP ---
+        const videoElement = document.getElementById('webcam');
+        const cursor = document.getElementById('v-cursor');
+        
+        window.handX = window.innerWidth / 2;
+        window.handY = window.innerHeight / 2;
+        window.isPinching = false;
+        window.wasPinching = false; 
+        window.isHandVisible = false;
+
+        const smoothing = 0.25; 
+
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.85, minTrackingConfidence: 0.85 });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                window.isHandVisible = true;
+                const lm = results.multiHandLandmarks[0];
+                
+                const targetX = (1 - lm[8].x) * window.innerWidth;
+                const targetY = lm[8].y * window.innerHeight;
+                
+                window.handX += (targetX - window.handX) * smoothing;
+                window.handY += (targetY - window.handY) * smoothing;
+
+                cursor.style.display = 'block';
+                cursor.style.left = window.handX + 'px'; 
+                cursor.style.top = window.handY + 'px';
+
+                const pinchDist = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y, lm[8].z - lm[4].z);
+                window.wasPinching = window.isPinching;
+
+                if (pinchDist < 0.05) { 
+                    if (!window.isPinching) {
+                        window.isPinching = true;
+                        cursor.classList.add('pinched');
+                        const el = document.elementFromPoint(window.handX, window.handY);
+                        const node = el ? el.closest('.node') : null;
+                        if (node) node.click();
+                    }
+                } else { 
+                    window.isPinching = false;
+                    cursor.classList.remove('pinched');
+                }
+                document.querySelectorAll('.node').forEach(el => {
+                    const r = el.getBoundingClientRect();
+                    if (window.handX > r.left && window.handX < r.right && window.handY > r.top && window.handY < r.bottom) el.classList.add('g-hover');
+                    else el.classList.remove('g-hover');
+                });
+
+            } else { 
+                window.isHandVisible = false;
+                cursor.style.display = 'none'; 
+                window.wasPinching = window.isPinching;
+                window.isPinching = false;
+                cursor.classList.remove('pinched');
+            }
+        });
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 640, height: 480
+        });
+        camera.start();
+
+        // --- 2. DENSE QUANTUM STRUCTURE SIMULATION ---
+        const canvas = document.getElementById('canvas1');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let particlesArray = [];
+        // High particle count for dense structure
+        const numParticles = 2500; 
+        
+        const colors = ['#00f3ff', '#D4AF37', '#ffffff'];
+
+        class Particle {
+            constructor() {
+                // Initialize particles in a thick circular band (Torus)
+                this.angle = Math.random() * Math.PI * 2;
+                // Radius varies between 150px and screen edge for thickness
+                this.targetRadius = Math.random() * (canvas.width / 3) + 150; 
+                
+                this.baseX = canvas.width / 2 + Math.cos(this.angle) * this.targetRadius;
+                this.baseY = canvas.height / 2 + Math.sin(this.angle) * this.targetRadius;
+                
+                this.x = Math.random() * canvas.width; // Start randomly then assemble
+                this.y = Math.random() * canvas.height;
+                
+                // Physics properties
+                this.vx = (Math.random() - 0.5) * 2; 
+                this.vy = (Math.random() - 0.5) * 2;
+                this.friction = 0.95; 
+                this.springFactor = 0.05; // Strength of return to base shape
+                
+                // Tiny particle aesthetic
+                this.size = Math.random() * 1.5 + 0.5; 
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+            }
+
+            draw() {
+                // Glowing effect by drawing multiple times with low opacity
+                ctx.beginPath();
+                ctx.fillStyle = this.color;
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            update() {
+                // 1. Hand Interaction Physics
+                let dx = window.handX - this.x;
+                let dy = window.handY - this.y;
+                let distance = Math.hypot(dx, dy);
+                let forceDirectionX = dx / distance;
+                let forceDirectionY = dy / distance;
+
+                if (window.isHandVisible) {
+                    if (window.isPinching) {
+                        // COLLAPSE: Strong pull to center point
+                        let force = 2;
+                        this.vx += forceDirectionX * force;
+                        this.vy += forceDirectionY * force;
+                    } else if (distance < 200) {
+                        // DISPERSE: Push away from open hand
+                        let force = (200 - distance) / 200;
+                        this.vx -= forceDirectionX * force * 5;
+                        this.vy -= forceDirectionY * force * 5;
+                    }
+                }
+                
+                // 2. Structure Memory (Spring back to base position)
+                // Only spring back if not being heavily influenced by hand
+                if (!window.isPinching && (distance > 200 || !window.isHandVisible)) {
+                     let dxBase = this.baseX - this.x;
+                     let dyBase = this.baseY - this.y;
+                     this.vx += dxBase * this.springFactor;
+                     this.vy += dyBase * this.springFactor;
+                }
+
+                // 3. Apply Physics
+                this.vx *= this.friction;
+                this.vy *= this.friction;
+                this.x += this.vx;
+                this.y += this.vy;
+            }
+        }
+
+        function initCanvas() {
+            particlesArray = [];
+            for (let i = 0; i < numParticles; i++) {
+                particlesArray.push(new Particle());
+            }
+        }
+
+        function animateCanvas() {
+            // Use 'screen' blend mode for glowing plasma effect
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)'; // Strong trails
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.globalCompositeOperation = 'screen'; // Makes overlapping particles glow brighter
+            for (let i = 0; i < particlesArray.length; i++) {
+                particlesArray[i].update();
+                particlesArray[i].draw();
+            }
+            
+            if (window.wasPinching && !window.isPinching) {
+                window.wasPinching = false;
+            }
+
+            requestAnimationFrame(animateCanvas);
+        }
+
+        initCanvas();
+        // Give a moment for data to load before starting animation
+        setTimeout(animateCanvas, 500);
+
+        window.addEventListener('resize', function() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initCanvas();
+        });
+    </script>
+</body>
+</html>
