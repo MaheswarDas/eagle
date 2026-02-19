@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EAGLE | Neural Keyboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Outfit:wght@300;400;600&family=Fira+Code&display=swap');
+        
+        :root { --gold: #D4AF37; --cyan: #00f3ff; --purple: #b000ff; --dark: #050508; }
+        body { font-family: 'Outfit', sans-serif; background: radial-gradient(circle at 50% -20%, #1f0b3b 0%, var(--dark) 80%); color: #fff; overflow: hidden; margin: 0; height: 100vh; }
+        .heading { font-family: 'Syncopate', sans-serif; letter-spacing: 4px; text-transform: uppercase; }
+        .cli-font { font-family: 'Fira Code', monospace; }
+
+        /* Gaze Cursor */
+        #gaze-cursor {
+            position: fixed; width: 45px; height: 45px; border: 2px solid rgba(176, 0, 255, 0.5);
+            border-radius: 50%; pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none; transition: width 0.1s, height 0.1s;
+            box-shadow: 0 0 30px rgba(176, 0, 255, 0.4), inset 0 0 15px rgba(176, 0, 255, 0.2);
+            backdrop-filter: blur(2px);
+        }
+        #gaze-cursor::before {
+            content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
+            background: var(--cyan); border-radius: 50%; transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px var(--cyan);
+        }
+        #gaze-cursor.blinking {
+            width: 15px; height: 15px; background: var(--cyan); border-color: var(--cyan);
+            box-shadow: 0 0 40px var(--cyan);
+        }
+
+        /* Ambient Orbs */
+        .orb { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.3; z-index: 0; pointer-events: none; }
+        .orb-1 { top: -10%; left: 10%; width: 400px; height: 400px; background: var(--purple); animation: float 10s infinite ease-in-out; }
+        .orb-2 { bottom: -10%; right: 10%; width: 300px; height: 300px; background: var(--cyan); animation: float 8s infinite ease-in-out reverse; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(30px); } }
+
+        /* Keyboard Styles */
+        .key {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(176, 0, 255, 0.15);
+            backdrop-filter: blur(10px);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 12px; font-weight: bold; font-size: 1.2rem;
+            color: #ccc; box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+        .node { position: relative; pointer-events: auto; }
+        
+        /* The magical hover state triggered by your head movement */
+        .node.g-hover { 
+            transform: scale(1.15) translateY(-5px); 
+            border-color: var(--cyan) !important; 
+            box-shadow: 0 10px 30px rgba(0, 243, 255, 0.3), inset 0 0 15px rgba(0, 243, 255, 0.2);
+            background: rgba(0, 243, 255, 0.1) !important;
+            color: #fff; z-index: 50;
+        }
+
+        /* Terminal Display */
+        #display-container {
+            box-shadow: 0 0 40px rgba(176, 0, 255, 0.1), inset 0 0 20px rgba(0,0,0,0.8);
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.5);
+        }
+        .cursor-blink { animation: blinker 1s linear infinite; color: var(--cyan); }
+        @keyframes blinker { 50% { opacity: 0; } }
+
+        /* PIP Camera */
+        #cam-preview {
+            display: block; position: fixed; bottom: 30px; right: 30px;
+            width: 140px; height: 100px; border: 1px solid rgba(176, 0, 255, 0.3); border-radius: 8px;
+            overflow: hidden; z-index: 1000; transform: scaleX(-1); filter: grayscale(100%) contrast(120%) brightness(0.6);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+
+        #loader {
+            position: fixed; inset: 0; background: var(--dark); z-index: 5000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <i class="fas fa-eye fa-pulse text-cyan-500 text-5xl mb-6"></i>
+        <div class="cli-font text-cyan-400 tracking-widest text-sm">CALIBRATING OPTICAL SENSORS...</div>
+    </div>
+
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div id="gaze-cursor"></div>
+    
+    <div id="cam-preview"><video id="webcam" class="w-full h-full object-cover" playsinline autoplay muted></video></div>
+
+    <div class="relative z-10 flex flex-col h-full max-w-5xl mx-auto px-6 pt-10 pb-6">
+        
+        <div class="flex justify-between items-start mb-8">
+            <div class="heading text-2xl font-bold flex items-center gap-3 text-white">
+                <i class="fas fa-brain text-purple-500"></i> NEURAL_LINK
+            </div>
+            <div class="cli-font text-[10px] text-right border border-purple-500/20 bg-black/40 p-4 rounded-xl backdrop-blur-md">
+                <p id="blink-status" class="text-purple-400 mb-1"><i class="fas fa-eye mr-1"></i> OPTICS: OPEN</p>
+                <div class="h-[1px] w-full bg-purple-500/30 my-2"></div>
+                <p class="text-gray-400">STEER: <span class="text-white">HEAD MOVEMENT</span></p>
+                <p class="text-cyan-400 font-bold mt-1">CLICK: <span class="text-white">DOUBLE BLINK</span></p>
+            </div>
+        </div>
+
+        <div id="display-container" class="w-full h-32 mb-8 bg-black/60 border border-purple-500/30 rounded-2xl backdrop-blur-xl flex flex-col justify-center px-8 relative overflow-hidden">
+            <div class="absolute top-3 left-4 cli-font text-[9px] text-purple-400 opacity-60">CONSOLE // INPUT</div>
+            <div class="cli-font text-3xl tracking-widest text-white mt-2">
+                <span id="text-output"></span><span class="cursor-blink">_</span>
+            </div>
+        </div>
+
+        <div class="flex-1 flex flex-col gap-3 justify-center mb-6 w-full max-w-4xl mx-auto">
+            <div class="grid grid-cols-10 gap-3 h-16">
+                <button class="node key" onclick="typeKey('Q')">Q</button>
+                <button class="node key" onclick="typeKey('W')">W</button>
+                <button class="node key" onclick="typeKey('E')">E</button>
+                <button class="node key" onclick="typeKey('R')">R</button>
+                <button class="node key" onclick="typeKey('T')">T</button>
+                <button class="node key" onclick="typeKey('Y')">Y</button>
+                <button class="node key" onclick="typeKey('U')">U</button>
+                <button class="node key" onclick="typeKey('I')">I</button>
+                <button class="node key" onclick="typeKey('O')">O</button>
+                <button class="node key" onclick="typeKey('P')">P</button>
+            </div>
+            <div class="grid grid-cols-10 gap-3 h-16 px-6">
+                <button class="node key" onclick="typeKey('A')">A</button>
+                <button class="node key" onclick="typeKey('S')">S</button>
+                <button class="node key" onclick="typeKey('D')">D</button>
+                <button class="node key" onclick="typeKey('F')">F</button>
+                <button class="node key" onclick="typeKey('G')">G</button>
+                <button class="node key" onclick="typeKey('H')">H</button>
+                <button class="node key" onclick="typeKey('J')">J</button>
+                <button class="node key" onclick="typeKey('K')">K</button>
+                <button class="node key" onclick="typeKey('L')">L</button>
+                <button class="node key text-red-400 bg-red-900/10 hover:text-red-300" onclick="backspace()"><i class="fas fa-backspace"></i></button>
+            </div>
+            <div class="grid grid-cols-10 gap-3 h-16 px-12">
+                <button class="node key" onclick="typeKey('Z')">Z</button>
+                <button class="node key" onclick="typeKey('X')">X</button>
+                <button class="node key" onclick="typeKey('C')">C</button>
+                <button class="node key" onclick="typeKey('V')">V</button>
+                <button class="node key" onclick="typeKey('B')">B</button>
+                <button class="node key" onclick="typeKey('N')">N</button>
+                <button class="node key" onclick="typeKey('M')">M</button>
+                <button class="node key" onclick="typeKey('.')">.</button>
+                <button class="node key" onclick="typeKey('-')">-</button>
+                <button class="node key text-cyan-400 bg-cyan-900/10" onclick="typeKey(' ')">_</button>
+            </div>
+            <div class="grid grid-cols-3 gap-6 h-16 mt-4 px-12">
+                <a href="index.html" class="node key text-xs tracking-widest heading text-gray-400 border-gray-600"> < EXIT </a>
+                <button class="node key text-xs tracking-widest heading text-red-400 border-red-500/30" onclick="clearText()"> CLEAR </button>
+                <button class="node key text-xs tracking-widest heading text-black bg-cyan-400 shadow-[0_0_20px_rgba(0,243,255,0.4)] border-none hover:bg-white" onclick="sendData()"> TRANSMIT </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- TYPING LOGIC ---
+        let message = "";
+        const output = document.getElementById('text-output');
+
+        function typeKey(char) {
+            message += char;
+            output.innerText = message;
+        }
+        function backspace() {
+            message = message.slice(0, -1);
+            output.innerText = message;
+        }
+        function clearText() {
+            message = "";
+            output.innerText = message;
+        }
+        function sendData() {
+            if(message.trim() !== "") {
+                alert("Data Transmitted to Mainframe: \n" + message);
+                clearText();
+            }
+        }
+
+        // --- FACE TRACKING LOGIC ---
+        const video = document.getElementById('webcam');
+        const cursor = document.getElementById('gaze-cursor');
+        const loader = document.getElementById('loader');
+        const blinkStatus = document.getElementById('blink-status');
+
+        const historyLength = 10; 
+        let xHistory = [];
+        let yHistory = [];
+
+        let cursorX = window.innerWidth / 2;
+        let cursorY = window.innerHeight / 2;
+        const lerpSpeed = 0.35; 
+        
+        let isBlinking = false;
+        let blinkStartTime = 0;
+        let lastBlinkEndTime = 0; 
+        let clickCooldown = false; 
+        
+        const maxBlinkDuration = 600; 
+        const doubleBlinkThreshold = 600; 
+
+        const faceMesh = new FaceMesh({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
+        
+        faceMesh.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: true, 
+            minDetectionConfidence: 0.7, 
+            minTrackingConfidence: 0.7  
+        });
+
+        faceMesh.onResults((results) => {
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                const landmarks = results.multiFaceLandmarks[0];
+                cursor.style.display = 'block';
+
+                // --- HEAD TRACKING ---
+                const nose = landmarks[1];
+                const sensitivity = 2.5; 
+
+                let rawTargetX = (1 - ((nose.x - 0.5) * sensitivity + 0.5)) * window.innerWidth;
+                let rawTargetY = ((nose.y - 0.5) * sensitivity + 0.5) * window.innerHeight;
+
+                rawTargetX = Math.max(0, Math.min(window.innerWidth, rawTargetX));
+                rawTargetY = Math.max(0, Math.min(window.innerHeight, rawTargetY));
+
+                xHistory.push(rawTargetX);
+                yHistory.push(rawTargetY);
+                if (xHistory.length > historyLength) xHistory.shift();
+                if (yHistory.length > historyLength) yHistory.shift();
+
+                const smoothedTargetX = xHistory.reduce((a, b) => a + b) / xHistory.length;
+                const smoothedTargetY = yHistory.reduce((a, b) => a + b) / yHistory.length;
+
+                cursorX += (smoothedTargetX - cursorX) * lerpSpeed;
+                cursorY += (smoothedTargetY - cursorY) * lerpSpeed;
+
+                cursor.style.left = cursorX + 'px';
+                cursor.style.top = cursorY + 'px';
+
+                // --- DOUBLE BLINK DETECTION ---
+                const rTop = landmarks[159];
+                const rBottom = landmarks[145];
+                const rHeight = Math.abs(rBottom.y - rTop.y);
+
+                const lTop = landmarks[386];
+                const lBottom = landmarks[374];
+                const lHeight = Math.abs(lBottom.y - lTop.y);
+
+                const now = Date.now();
+
+                if (rHeight < 0.008 && lHeight < 0.008) { 
+                    if (!isBlinking) {
+                        isBlinking = true;
+                        blinkStartTime = now;
+                        cursor.classList.add('blinking');
+                        blinkStatus.innerHTML = `<i class="fas fa-eye-slash mr-1"></i> OPTICS: CLOSED`;
+                        blinkStatus.className = "text-cyan-400 mb-1 font-bold";
+                    }
+                } else {
+                    if (isBlinking) {
+                        isBlinking = false;
+                        cursor.classList.remove('blinking');
+                        blinkStatus.innerHTML = `<i class="fas fa-eye mr-1"></i> OPTICS: OPEN`;
+                        blinkStatus.className = "text-purple-400 mb-1";
+                        
+                        const blinkDuration = now - blinkStartTime;
+                        
+                        if (blinkDuration < maxBlinkDuration && !clickCooldown) {
+                            if (now - lastBlinkEndTime < doubleBlinkThreshold) {
+                                
+                                clickCooldown = true;
+                                
+                                cursor.style.transform = "translate(-50%, -50%) scale(0.2)";
+                                cursor.style.background = "var(--cyan)";
+                                cursor.style.borderColor = "var(--cyan)";
+                                setTimeout(() => {
+                                    cursor.style.transform = "translate(-50%, -50%) scale(1)";
+                                    cursor.style.background = "transparent";
+                                    cursor.style.borderColor = "var(--purple)";
+                                }, 200);
+
+                                const el = document.elementFromPoint(cursorX, cursorY);
+                                const node = el ? el.closest('.node') : null;
+                                if (node) node.click();
+
+                                lastBlinkEndTime = 0;
+                                setTimeout(() => clickCooldown = false, 700);
+
+                            } else {
+                                lastBlinkEndTime = now;
+                            }
+                        }
+                    }
+                }
+
+                // Hover Effects
+                document.querySelectorAll('.node').forEach(el => {
+                    const r = el.getBoundingClientRect();
+                    if (cursorX > r.left && cursorX < r.right && cursorY > r.top && cursorY < r.bottom) {
+                        el.classList.add('g-hover');
+                    } else {
+                        el.classList.remove('g-hover');
+                    }
+                });
+
+            } else {
+                cursor.style.display = 'none';
+                isBlinking = false;
+                xHistory = []; 
+                yHistory = [];
+            }
+        });
+
+        const camera = new Camera(video, {
+            onFrame: async () => { 
+                await faceMesh.send({image: video}); 
+            },
+            width: 640, height: 480
+        });
+        
+        camera.start().then(() => {
+            loader.style.opacity = '0';
+            setTimeout(() => loader.style.display = 'none', 500);
+        });
+    </script>
+</body>
+</html>
